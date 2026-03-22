@@ -1,4 +1,3 @@
-# make_profileNA_from_profiles_pickle.py
 # Run where profiles.pickle lives. Produces profileNA.pickle and keeps a backup of original.
 import os, shutil, pickle
 import numpy as np
@@ -10,15 +9,15 @@ BACKUP = IN_PICKLE + ".bak"
 if not os.path.exists(IN_PICKLE):
     raise FileNotFoundError(f"{IN_PICKLE} not found in {os.getcwd()}")
 
-# ---------------------- Kooi North Atlantic parameters Table S4 --------------------------------
-# Temperature hill params
+# ----------------------  North Atlantic parameters (Kooi et al. SI) --------------------------------
+# Temperature hill params table S4
 T_surf = 8.0
 T_bot  = 2.0
 z_c    = 1200.0   # positive depth magnitude (m)
 p_param = 2.0
 
-# Salinity polynomial params
-#c1..c6 polynomial coefficients for S(z).
+# Salinity polynomial params table S4
+#c1..c6 polynomial coefficients for S(z). 
 sal_c = np.array([
     -2.4306209411E-16,  # c1 
     -2.3825929024E-12,  # c2 
@@ -28,11 +27,11 @@ sal_c = np.array([
      3.4908138893E+01   # c6 
 ], dtype=float)
 
-z_fix = 1000  # positive magnitude used
+z_fix = 1000  # positive magnitude used 
 S_fix = 34.5
 
 # ----------------------
-# Density coefficients from Kooi Table S1 (pure-water a1..a5 and salinity b1..b5)
+# Density coefficients from table S1 
 a1 = 9.999e2
 a2 = 2.034e-2
 a3 = -6.162e-3
@@ -48,22 +47,7 @@ bb5 = -4.657e-5
 # ----------------------
 # Defining functions: temperature, salinity, density, kinematic/dynamic viscosity
 def S_of_z(z, c_coeffs, zfix_m, Sfix_gkg=34.5, scale=1, sign=-1.0):
-    """
-    Robust salinity polynomial evaluator.
-
-    Args:
-      z           : scalar or array, depth in meters (positive downward)
-      c_coeffs    : array-like, coefficients ordered highest->lowest
-                    i.e. [c1 (z^5), c2 (z^4), ..., c6 (z^0)]
-      zfix_m      : depth in meters (positive) below which salinity is set to Sfix_gkg
-      Sfix_gkg    : fixed salinity (g/kg) to apply below zfix_m
-      scale       : length scale (divide z by this before plugging into poly).
-                    e.g. scale=1000 => x = z/1000 (km); scale=1 => x = z (meters)
-      sign        : +1 or -1. If -1 uses x = -z/scale (negative depth convention)
-
-    Returns:
-      salinity in g/kg (scalar or ndarray like z)
-    """
+    #salinity polynomial evaluator.
     import numpy as _np
 
     scalar_in = _np.isscalar(z)
@@ -88,35 +72,27 @@ def S_of_z(z, c_coeffs, zfix_m, Sfix_gkg=34.5, scale=1, sign=-1.0):
         return float(S_pol)
     return S_pol
 
-#Kooi eqn 22 Hill function temperature profile
-def T_of_z(z, Tsurf=T_surf, Tbot=T_bot, zc=z_c, p=p_param):
+
+def T_of_z(z, Tsurf=T_surf, Tbot=T_bot, zc=z_c, p=p_param): # Hill function temperature profile
 
     #Implements:
         #T(z) = T_surf + (T_bot - T_surf) * ( z**p / ( z**p + zc**p ) )
 
-    #Inputs:
-      #z : array_like (m) -- depth (can be positive down or negative; we use abs(z))
-      #Tsurf, Tbot : floats (degC)
-      #zc : float (m) -- thermocline depth
-      #p : float -- shape exponent (slope)
-
-    #Returns:
-      #ndarray same shape as z with T(z) in degC.
     
     z = np.asarray(z, dtype=float)
-    z_pos = np.abs(z)    # robust to negative depth conventions
+    z_pos = np.abs(z)    # incase of negative depth conventions
 
-    # use elementwise power; avoid 0**0 issues by ensuring denominator > 0
+    # use elementwise power
     zp = np.power(z_pos, p, dtype=float)
     zc_p = float(zc) ** p
 
-    # compute fraction safely (denominator is > 0 because zc_p > 0)
+    # compute fraction (denominator is > 0 because zc_p > 0 given)
     frac = zp / (zp + zc_p)
 
     return Tsurf + (Tbot - Tsurf) * frac
 
-#Kooi eqn 23
-def rho_sw_kooi_exact(T, S):
+
+def rho_sw_kooi_exact(T, S): #Sharqawy eqn density profile
     #a1 constant term b1 constant term wrt T
     #Units: T in degC, S in g/kg. Returns kg/m^3.
     
@@ -126,22 +102,22 @@ def rho_sw_kooi_exact(T, S):
     rho_s  = bb1*S + bb2*S*T + bb3*S*T**2 + bb4*S*T**3 + bb5*(S**2)*(T**4)
     return rho_pw + rho_s
 
-# Dynamic viscosity expressions (Sharqawy 2010)
+
 # Kooi eqn 26
-def mu_water_sharqawy(T):
+def mu_water(T):
     # pure water dynamic viscosity (Pa s)
     T = np.asarray(T, dtype=float)
     return 4.2844e-5 + 1.0 / (0.156*(T + 64.993)**2 - 91.296)
 
 # Kooi eqn 27
-def mu_seawater_sharqawy(T, S):
+def mu_seawater(T, S):
     # S expected in g/kg 
     T= np.asarray(T, dtype=float)
     S = np.asarray(S, dtype=float)
-    mu_w = mu_water_sharqawy(T)
-    # A(t) and B(t) from Sharqawy 
-    A = 1.541 + 1.998e-2 * T - 9.52e-5 * T**2 #Kooi 28
-    B = 7.974 - 7.561e-2 * T + 4.724e-4 * T**2 #Kooi 29
+    mu_w = mu_water(T)
+    # A(t) and B(t) from Kooi et al. 
+    A = 1.541 + 1.998e-2 * T - 9.52e-5 * T**2 
+    B = 7.974 - 7.561e-2 * T + 4.724e-4 * T**2
     return mu_w * (1.0 + A * S + B * S**2)
 
 # ----------------------
@@ -174,13 +150,13 @@ Tz = T_of_z(z)
 Sz_gkg = S_of_z(z, sal_c, z_fix, S_fix)
 Sz_kgkg = Sz_gkg / 1000.0
 
-# Sanity: ensure Sz reasonable
+# Sanity check: ensure Sz reasonable
 if np.any(np.isnan(Sz_gkg)) or np.nanmin(Sz_gkg) < 0 or np.nanmax(Sz_gkg) > 100:
     print("Warning: salinity values look suspicious (min,max) ->", np.nanmin(Sz_gkg), np.nanmax(Sz_gkg))
 
 # Compute density and viscosities
 rhoz = rho_sw_kooi_exact(Tz, Sz_kgkg) 
-mu_sw = mu_seawater_sharqawy(Tz, Sz_kgkg)
+mu_sw = mu_seawater(Tz, Sz_kgkg)
 nu_z = mu_sw / rhoz
 
 
@@ -191,7 +167,7 @@ out_tuple = (z, Tz, Sz_gkg, rhoz, nu_z, mu_sw)
 shutil.copy(IN_PICKLE, BACKUP)
 print(f"Backed up original {IN_PICKLE} -> {BACKUP}")
 
-# Save new file under the requested different name
+# Save new file under different name, North Atlantic (NA) specific
 with open(OUT_PICKLE, "wb") as f:
     pickle.dump(out_tuple, f)
 
@@ -200,7 +176,7 @@ print("S(10 m) g/kg:", S_of_z(10, sal_c, z_fix, S_fix))
 print("S(500 m) g/kg:", S_of_z(500, sal_c, z_fix, S_fix))
 
 print(f"Wrote new North Atlantic profile to {OUT_PICKLE}")
-print("Summary (first few values):")
+print("Summary (first few values):") #Check values look reasonable
 print(" z[:5] =", z[:5])
 print(" Tz[:5] =", Tz[:5])
 print(" Sz[:5] =", Sz_gkg[:5])
