@@ -24,7 +24,7 @@ warnings.filterwarnings("ignore")
 ### Parameters 
 ###############################################################################
 
-#------ CHOOSE (Note: the same values must also be placed below lines 65 and 66) -----
+#------ CHOOSE (Note: the same values must also be placed below lines 66 and 67) -----
 rho_pl = "947.5"                 # density of plastic (kg m-3): full range is: 947.5, 925, 1315, 1045, 925, 1350, 1145.5 
 r_pl = "1e-03"                # radius of plastic (m): full range is: 10-3 to 10-6
 plastictype = "HDPE"           #full range is: HDPE, LDPE, PVC, PS, PP, PET, PUR
